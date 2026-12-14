@@ -1,51 +1,40 @@
-# Build APK tự động bằng GitHub Actions
+# Hướng dẫn build APK tự động trên GitHub
 
-Bạn **không cần cài Flutter, Dart, Java hay Android Studio trên Windows**. GitHub Actions sẽ tạo môi trường build trên máy chủ của GitHub.
+Bạn không cần cài Flutter, Dart, Java hoặc Android Studio trên Windows. GitHub Actions sẽ build APK trên máy chủ GitHub.
 
-## Cách thiết lập một lần
+## Việc cần làm đúng một lần
 
-1. Đăng nhập [GitHub](https://github.com/).
-2. Tạo repository mới, ví dụ `jdcloud-openwrt-manager`. Nên chọn **Private** để giữ source code riêng tư.
-3. Giải nén ZIP này trên máy tính.
-4. Mở thư mục `jdcloud_openwrt_manager` vừa giải nén.
-5. Tải toàn bộ nội dung bên trong lên repository ở nhánh `main`, bao gồm cả thư mục ẩn `.github` và các thư mục `lib`, `test`, `tool` cùng `pubspec.yaml`, `README.md`.
-   - Có thể dùng giao diện web GitHub: repository → **Add file → Upload files** rồi kéo thả các file/thư mục đã giải nén.
-   - Nếu trình duyệt không đưa thư mục ẩn `.github` lên, tạo file mới đúng đường dẫn `.github/workflows/build-android-apk.yml` và dán nội dung từ file cùng tên trong ZIP.
-6. Nhấn **Commit changes**. GitHub Actions sẽ tự chạy khi có commit lên `main`/`master`.
+1. Tải file ZIP source project từ ChatGPT: [jdcloud_openwrt_manager_github_actions.zip](sandbox:/mnt/data/jdcloud_openwrt_manager_github_actions.zip).
+2. Mở repository [tvh-12/jdcloud-openwrt-manager](https://github.com/tvh-12/jdcloud-openwrt-manager).
+3. Nhấn **Add file → Upload files**.
+4. Kéo file `jdcloud_openwrt_manager_github_actions.zip` vào trang upload. Đặt file ở thư mục gốc repository, không giải nén.
+5. Nhấn **Commit changes** vào nhánh `main`.
 
-## Tải APK sau khi build
+Workflow `.github/workflows/build-apk.yml` đã được thêm vào repository. Khi ZIP được commit lên `main`, GitHub Actions sẽ tự chạy.
 
-1. Trong repository, mở tab **Actions**.
-2. Chọn lần chạy mới nhất có tên **Build JDCloud OpenWrt Manager APK**.
-3. Chờ job hoàn tất. Nếu job màu xanh, kéo xuống mục **Artifacts**.
-4. Tải artifact `jdcloud-openwrt-manager-apk` và giải nén.
-5. File cài đặt là `JDCloud-OpenWrt-Manager.apk`.
+## Tải APK
 
-Bạn cũng có thể chạy lại thủ công: Actions → Build JDCloud OpenWrt Manager APK → **Run workflow**.
+1. Mở tab **Actions** của repository.
+2. Chọn run mới nhất có tên **Build JDCloud OpenWrt Manager APK**.
+3. Chờ các bước hoàn thành. Chỉ khi job có trạng thái thành công (màu xanh) mới có APK.
+4. Trong phần **Artifacts**, tải `jdcloud-openwrt-manager-apk`.
+5. Giải nén artifact ZIP. File cài đặt là `JDCloud-OpenWrt-Manager.apk`.
 
-## Workflow làm gì?
+## Workflow thực hiện những gì?
 
-- Tải source code từ repository.
-- Cài Java 17 và Flutter 3.50.3 stable trên runner của GitHub.
-- Tạo một Android Gradle project mới ở thư mục tạm, sau đó ghép vào project mà không ghi đè source Dart.
-- Cài dependencies.
-- Chạy `flutter analyze` và `flutter test` để ghi nhận tình trạng chất lượng.
-- Build APK release.
-- Đưa APK và SHA-256 checksum lên Artifacts trong 30 ngày.
+- Checkout repository.
+- Giải nén source project từ ZIP.
+- Tạo Android Gradle project scaffold mới.
+- Cài Java 17 và Flutter stable trên GitHub runner.
+- Chạy `flutter pub get`, `flutter analyze`, `flutter test`.
+- Build `flutter build apk --release`.
+- Upload APK và SHA-256 checksum thành artifact giữ trong 30 ngày.
 
-Nếu analyzer hoặc test thất bại, workflow vẫn thử build để phân biệt lỗi lint/test với lỗi biên dịch. **Nếu bước build thất bại thì sẽ không có APK artifact.** Gửi log bước lỗi để được hỗ trợ sửa.
+Analyzer và test là bước chẩn đoán; nếu chúng báo lỗi workflow vẫn thử build. Nếu bước biên dịch APK thất bại thì không có APK artifact. Gửi log lỗi ở Actions để được hỗ trợ sửa.
 
-## Lưu ý bảo mật và cài đặt
+## An toàn
 
-- Không đưa mật khẩu router, Tailscale auth key, SSH private key hoặc file keystore lên repository.
-- Workflow không kết nối vào router và không tự thay đổi firewall.
-- APK dùng debug signing do Flutter tạo trong runner, phù hợp cài thử (sideload), không phải chữ ký phát hành Play Store. Vì khóa ký có thể khác giữa các lần build, Android có thể yêu cầu gỡ bản cũ trước khi cài bản mới; việc gỡ app có thể xóa dữ liệu đã lưu.
-- Chỉ nhập thông tin đăng nhập router trong ứng dụng đã tải từ repository của chính bạn. Ưu tiên HTTPS hoặc Tailscale; chỉ dùng HTTP trong mạng đáng tin cậy.
-- Trước khi sử dụng chức năng chặn Internet trên router thật, hãy đọc kỹ thông tin rule và xác nhận trong app. Workflow không chạy các thao tác firewall trên router.
-
-## Phiên bản build
-
-- Flutter: 3.50.3 stable.
-- Java: 17.
-- Android application ID: `vn.jdcloud.openwrtmanager`.
-- APK output trong runner: `build/app/outputs/flutter-apk/app-release.apk`.
+- Workflow chỉ build phần mềm; không đăng nhập router và không thay đổi firewall.
+- Không đưa mật khẩu router, Tailscale auth key, SSH private key hoặc keystore lên GitHub.
+- APK dùng signing key kiểm thử của Flutter runner, phù hợp cài thử trực tiếp (sideload), chưa phải bản ký phát hành Play Store.
+- Trước khi dùng tính năng chặn Internet trên router thật, cần xác minh firewall rule và hành vi IPv4/IPv6 trên firmware JDCloud RE-SS-01.
