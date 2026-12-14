@@ -31,7 +31,7 @@ jobs:
           unzip -tq "$ARCHIVE"
           mkdir -p appsrc
           unzip -q "$ARCHIVE" -d appsrc
-          PROJECT_DIR="$(find appsrc -type f -name pubspec.yaml -printf '%h\\n' -quit)"
+          PROJECT_DIR="$(dirname "$(find appsrc -type f -name pubspec.yaml -print -quit)")"
           if [[ -z "$PROJECT_DIR" ]]; then
             echo "::error::Could not find pubspec.yaml inside the uploaded ZIP."
             exit 1
