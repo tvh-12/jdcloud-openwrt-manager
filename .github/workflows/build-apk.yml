@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "jdcloud_openwrt_manager_github_actions.zip"
+      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -66,7 +67,60 @@ jobs:
 
       - name: Resolve dependencies
         working-directory: ${{ env.PROJECT_DIR }}
-        run: flutter pub get
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Flutter 3.50+ ships flutter_localizations requiring intl ^0.20.3.
+          # The provided source archive pinned intl ^0.19.0, so raise that
+          # constraint before Pub dependency resolution.
+          if grep -Eq '^[[:space:]]*intl:[[:space:]]*\\^0\\.19\\.0[[:space:]]*
+
+      - name: Analyze Dart source (diagnostic)
+        working-directory: ${{ env.PROJECT_DIR }}
+        continue-on-error: true
+        run: flutter analyze --no-pub
+
+      - name: Run tests (diagnostic)
+        working-directory: ${{ env.PROJECT_DIR }}
+        continue-on-error: true
+        run: flutter test --no-pub --reporter expanded
+
+      - name: Build release APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter build apk --release --no-pub --build-number="${{ github.run_number }}"
+
+      - name: Prepare APK artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          cp "$PROJECT_DIR/build/app/outputs/flutter-apk/app-release.apk" artifacts/JDCloud-OpenWrt-Manager.apk
+          sha256sum artifacts/JDCloud-OpenWrt-Manager.apk > artifacts/SHA256SUMS.txt
+          {
+            echo "## JDCloud OpenWrt Manager APK"
+            echo "Commit: $GITHUB_SHA"
+            echo "Build: $GITHUB_RUN_NUMBER"
+            echo "Flutter: stable channel"
+            echo "Java: 17"
+            echo ""
+            echo "### SHA-256"
+            echo '```'
+            cat artifacts/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: jdcloud-openwrt-manager-apk
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
+ pubspec.yaml; then
+            sed -i -E 's/^([[:space:]]*intl:)[[:space:]]*\\^0\\.19\\.0[[:space:]]*$/\\1 ^0.20.3/' pubspec.yaml
+          fi
+          grep -nE '^[[:space:]]*intl:' pubspec.yaml || true
+          flutter pub get
 
       - name: Analyze Dart source (diagnostic)
         working-directory: ${{ env.PROJECT_DIR }}
