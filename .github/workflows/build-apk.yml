@@ -66,6 +66,46 @@ jobs:
             bash "$PROJECT_DIR/tool/patch_android.sh"
           fi
 
+      - name: Patch source compatibility issues
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          exception_file = Path("lib/core/errors/app_exception.dart")
+          exception = exception_file.read_text()
+          old = "sealed class AppException implements Exception {"
+          new = "abstract class AppException implements Exception {"
+          if old in exception:
+              exception = exception.replace(old, new, 1)
+              exception_file.write_text(exception)
+          elif new not in exception:
+              raise SystemExit("Could not locate AppException declaration")
+
+          theme_file = Path("lib/core/theme/app_theme.dart")
+          theme = theme_file.read_text()
+          theme = theme.replace("cardTheme: CardTheme(", "cardTheme: CardThemeData(")
+          theme_file.write_text(theme)
+          if "cardTheme: CardTheme(" in theme:
+              raise SystemExit("CardTheme compatibility patch was incomplete")
+
+          test_file = Path("test/connection_profile_test.dart")
+          if test_file.exists():
+              tests = test_file.read_text()
+              old_test = "      expect(lan.buildUbusUri().toString(), 'http://192.168.1.1:80/ubus');"
+              new_test = """      final uri = lan.buildUbusUri();
+                expect(uri.scheme, 'http');
+                expect(uri.host, '192.168.1.1');
+                expect(uri.port, 80);
+                expect(uri.path, '/ubus');"""
+              if old_test in tests:
+                  tests = tests.replace(old_test, new_test, 1)
+                  test_file.write_text(tests)
+          print("Applied AppException, CardThemeData, and default-port test fixes.")
+          PY
+
       - name: Resolve Flutter dependencies
         working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
