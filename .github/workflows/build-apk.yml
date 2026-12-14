@@ -70,11 +70,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Flutter 3.50+ ships flutter_localizations requiring intl ^0.20.3.
-          # The provided source archive pinned intl ^0.19.0, so raise that
-          # constraint before Pub dependency resolution.
-          if grep -Eq '^[[:space:]]*intl:[[:space:]]*\\^0\\.19\\.0[[:space:]]*
-
+          # Flutter 3.50+ flutter_localizations requires intl ^0.20.3.
+          sed -i 's/intl: ^0.19.0/intl: ^0.20.3/' pubspec.yaml
+          grep -n 'intl:' pubspec.yaml
+          flutter pub get
       - name: Analyze Dart source (diagnostic)
         working-directory: ${{ env.PROJECT_DIR }}
         continue-on-error: true
