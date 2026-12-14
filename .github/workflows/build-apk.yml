@@ -6,6 +6,7 @@ on:
     paths:
       - "jdcloud_openwrt_manager_github_actions.zip"
       - ".github/workflows/build-apk.yml"
+      - ".build-source/**"
   workflow_dispatch:
 
 permissions:
@@ -26,9 +27,13 @@ jobs:
           set -euo pipefail
           ARCHIVE="jdcloud_openwrt_manager_github_actions.zip"
           if [[ ! -f "$ARCHIVE" ]]; then
-            echo "::error::Upload jdcloud_openwrt_manager_github_actions.zip to the repository root, then run this workflow again."
-            exit 1
+            if [[ ! -d ".build-source" ]] || ! compgen -G ".build-source/part-*.b64" > /dev/null; then
+              echo "::error::Source archive chunks are missing from .build-source/."
+              exit 1
+            fi
+            cat .build-source/part-*.b64 | tr -d '\r\n' | base64 --decode > "$ARCHIVE"
           fi
+          unzip -tq "$ARCHIVE"
           mkdir -p appsrc
           unzip -q "$ARCHIVE" -d appsrc
           PROJECT_DIR="$(find appsrc -type f -name pubspec.yaml -printf '%h\n' | head -n 1)"
