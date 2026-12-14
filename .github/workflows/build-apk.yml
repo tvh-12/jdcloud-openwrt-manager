@@ -1,0 +1,111 @@
+name: Build JDCloud OpenWrt Manager APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "jdcloud_openwrt_manager_github_actions.zip"
+      - ".github/workflows/build-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check and extract Flutter source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="jdcloud_openwrt_manager_github_actions.zip"
+          if [[ ! -f "$ARCHIVE" ]]; then
+            echo "::error::Upload jdcloud_openwrt_manager_github_actions.zip to the repository root, then run this workflow again."
+            exit 1
+          fi
+          mkdir -p appsrc
+          unzip -q "$ARCHIVE" -d appsrc
+          PROJECT_DIR="$(find appsrc -type f -name pubspec.yaml -printf '%h\n' | head -n 1)"
+          if [[ -z "$PROJECT_DIR" ]]; then
+            echo "::error::Could not find pubspec.yaml inside the uploaded ZIP."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Using Flutter project at $PROJECT_DIR"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android Gradle scaffold
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCAFFOLD_DIR="$RUNNER_TEMP/jdcloud_android_scaffold"
+          rm -rf "$SCAFFOLD_DIR"
+          flutter create --platforms=android --org vn.jdcloud --project-name openwrtmanager "$SCAFFOLD_DIR"
+          rm -rf "$PROJECT_DIR/android"
+          cp -a "$SCAFFOLD_DIR/android" "$PROJECT_DIR/android"
+          if [[ -f "$PROJECT_DIR/tool/patch_android.sh" ]]; then
+            bash "$PROJECT_DIR/tool/patch_android.sh"
+          fi
+
+      - name: Resolve dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
+
+      - name: Analyze Dart source (diagnostic)
+        working-directory: ${{ env.PROJECT_DIR }}
+        continue-on-error: true
+        run: flutter analyze --no-pub
+
+      - name: Run tests (diagnostic)
+        working-directory: ${{ env.PROJECT_DIR }}
+        continue-on-error: true
+        run: flutter test --no-pub --reporter expanded
+
+      - name: Build release APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter build apk --release --no-pub --build-number="${{ github.run_number }}"
+
+      - name: Prepare APK artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          cp "$PROJECT_DIR/build/app/outputs/flutter-apk/app-release.apk" artifacts/JDCloud-OpenWrt-Manager.apk
+          sha256sum artifacts/JDCloud-OpenWrt-Manager.apk > artifacts/SHA256SUMS.txt
+          {
+            echo "## JDCloud OpenWrt Manager APK"
+            echo "Commit: $GITHUB_SHA"
+            echo "Build: $GITHUB_RUN_NUMBER"
+            echo "Flutter: stable channel"
+            echo "Java: 17"
+            echo ""
+            echo "### SHA-256"
+            echo '```'
+            cat artifacts/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: jdcloud-openwrt-manager-apk
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
